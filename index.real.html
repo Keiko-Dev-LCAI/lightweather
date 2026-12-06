@@ -855,7 +855,10 @@ async function connectWalletForPremium() {
     document.getElementById('premium-wallet-section').style.display = 'none';
     document.getElementById('premium-payment-section').style.display = 'block';
     var sendBtn = document.getElementById('premium-send-btn');
-    if (sendBtn) { sendBtn.textContent = 'Send LCAI & Subscribe'; sendBtn.disabled = false; }
+    if (sendBtn) {
+      sendBtn.textContent = window._premiumPrice ? 'Send LCAI & Subscribe' : 'Waiting for the price…';
+      sendBtn.disabled = !window._premiumPrice;
+    }
   } catch(e) {
     document.getElementById('premium-error').textContent = 'Could not connect wallet. Please try again.';
     btn.textContent = 'Connect Wallet to Subscribe'; btn.disabled = false;
@@ -887,6 +890,8 @@ async function sendPremiumPayment() {
       }]
     });
     document.getElementById('premium-tx-input').value = txHash;
+    btn.textContent = 'Waiting for the receipt…';
+    await waitForLwReceipt(txHash);
     await verifySubscriptionTx(true);
   } catch(e) {
     if (e && e.code === 4001) errEl.textContent = 'Transaction cancelled.';
@@ -908,6 +913,21 @@ async function lwAuth(action, extra) {
   var msg = 'LightWeather|' + action + '|' + wallet + '|' + Math.floor(Date.now() / 1000) + '|' + extra;
   var signature = await window.ethereum.request({ method: 'personal_sign', params: [msg, premiumWallet] });
   return { wallet: wallet, auth_message: msg, signature: signature };
+}
+
+async function waitForLwReceipt(txHash) {
+  for (var i = 0; i < 40; i++) {
+    var rec = await window.ethereum.request({
+      method: 'eth_getTransactionReceipt',
+      params: [txHash]
+    });
+    if (rec && rec.blockNumber) {
+      if (rec.status && rec.status !== '0x1') throw new Error('The payment transaction failed.');
+      return rec;
+    }
+    await new Promise(function(resolve) { setTimeout(resolve, 3000); });
+  }
+  throw new Error('The receipt is not in yet. Paste the hash and verify again in a moment.');
 }
 
 async function verifySubscriptionTx(fromAutoSend) {
@@ -1005,7 +1025,16 @@ async function showPremiumModal() {
   try {
     var r = await fetch(BACKEND + '/api/lw/price');
     var p = await r.json();
+    if (!r.ok || !p || !(p.lcai_price_usd > 0) || !(p.required_lcai > 0)) {
+      throw new Error((p && p.error) || 'No price');
+    }
     window._premiumPrice = p;
+    var sendBtnNow = document.getElementById('premium-send-btn');
+    var paySection = document.getElementById('premium-payment-section');
+    if (sendBtnNow && paySection && paySection.style.display === 'block') {
+      sendBtnNow.disabled = false;
+      sendBtnNow.textContent = 'Send LCAI & Subscribe';
+    }
     var ownerEl = document.getElementById('premium-owner-addr');
     if (ownerEl) ownerEl.textContent = p.owner_wallet;
     priceEl.innerHTML =

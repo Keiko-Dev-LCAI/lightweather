@@ -169,14 +169,17 @@ def _subscribed(wallet):
     return bool(row and row["expires_at"] and row["expires_at"] > now)
 
 # ── LCAI PRICE FEED (cached 5 min) ──────────────────────────────────────────
-_lcai_price_cache = {'price': 0.004, 'ts': 0}
+_lcai_price_cache = {'price': 0.0, 'ts': 0}
+# Public Ethereum LCAI token. The backup quote must be this token, not a same-named coin.
+_LCAI_TOKEN = "0x9ca8530ca349c966fe9ef903df17a75b8a778927"
 
 def get_lcai_price():
     global _lcai_price_cache
     now = time.time()
-    if now - _lcai_price_cache['ts'] < 300:
-        return _lcai_price_cache['price']
-    # Try CoinGecko
+    cached = float(_lcai_price_cache.get('price') or 0)
+    if cached > 0 and now - _lcai_price_cache['ts'] < 300:
+        return cached
+    price = 0.0
     try:
         req = _urllib_req.Request(
             'https://api.coingecko.com/api/v3/simple/price?ids=lightchain-ai&vs_currencies=usd',
@@ -184,29 +187,33 @@ def get_lcai_price():
         )
         with _urllib_req.urlopen(req, timeout=8) as r:
             data = json.loads(r.read())
-            price = (data.get('lightchain-ai') or {}).get('usd')
-            if price and float(price) > 0:
-                _lcai_price_cache = {'price': float(price), 'ts': now}
-                return float(price)
+            got = (data.get('lightchain-ai') or {}).get('usd')
+            if got and float(got) > 0:
+                price = float(got)
     except Exception:
         pass
-    # Try DexScreener
-    try:
-        req = _urllib_req.Request(
-            'https://api.dexscreener.com/latest/dex/search?q=LCAI',
-            headers={'User-Agent': 'LightWeather/1.0', 'Accept': 'application/json'}
-        )
-        with _urllib_req.urlopen(req, timeout=8) as r:
-            data = json.loads(r.read())
+    if price <= 0:
+        try:
+            req = _urllib_req.Request(
+                'https://api.dexscreener.com/latest/dex/tokens/' + _LCAI_TOKEN,
+                headers={'User-Agent': 'LightWeather/1.0', 'Accept': 'application/json'}
+            )
+            with _urllib_req.urlopen(req, timeout=8) as r:
+                data = json.loads(r.read())
             for pair in (data.get('pairs') or []):
-                price = float(pair.get('priceUsd') or 0)
-                if price > 0:
-                    _lcai_price_cache = {'price': price, 'ts': now}
-                    return price
-    except Exception:
-        pass
-    _lcai_price_cache['ts'] = now
-    return _lcai_price_cache['price']
+                base = (pair or {}).get('baseToken') or {}
+                if str(base.get('address') or '').lower() != _LCAI_TOKEN:
+                    continue
+                got = float(pair.get('priceUsd') or 0)
+                if got > 0:
+                    price = got
+                    break
+        except Exception:
+            pass
+    if price > 0:
+        _lcai_price_cache = {'price': price, 'ts': now}
+        return price
+    return None
 
 def lightchain_rpc(method, params):
     payload = json.dumps({'jsonrpc': '2.0', 'method': method, 'params': params, 'id': 1}).encode()
@@ -222,6 +229,8 @@ def lightchain_rpc(method, params):
 @app.route('/api/lw/price')
 def api_lw_price():
     price = get_lcai_price()
+    if not price or float(price) <= 0:
+        return jsonify({'error': 'LCAI price is unavailable. Pay stays off until a price loads.'}), 503
     required_lcai = MONTHLY_PRICE_USD / price
     return jsonify({
         'usd': MONTHLY_PRICE_USD,
