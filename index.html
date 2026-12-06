@@ -651,7 +651,7 @@ body { min-height: 100vh; padding-bottom: 40px; }
 <div class="modal-overlay" id="premium-modal">
   <div class="modal-box" style="max-width:600px">
     <div class="modal-title">⭐ Unlock Unlimited AI Chat</div>
-    <div class="modal-sub" id="premium-limit-msg">You've used all 5 free AI messages.</div>
+    <div class="modal-sub" id="premium-limit-msg">AI chat needs a LightWeather subscription.</div>
     <div id="premium-price-display" style="background:var(--bg3);border-radius:12px;padding:16px 18px;margin-bottom:18px;font-size:36px;line-height:1.8">
       Loading price…
     </div>
@@ -791,7 +791,7 @@ function updateAiCounter() {
     return;
   }
   var left = aiMessagesLeft();
-  el.textContent = left + ' free AI messages remaining';
+  el.textContent = 'AI chat needs a subscription';
   el.className = 'ai-counter' + (left <= 2 ? ' low' : '');
 }
 
@@ -997,7 +997,7 @@ async function showPremiumModal() {
   var connectBtn = document.getElementById('premium-connect-btn');
   connectBtn.textContent = 'Connect Wallet to Subscribe'; connectBtn.disabled = false;
   var limitMsg = document.getElementById('premium-limit-msg');
-  if (limitMsg) limitMsg.textContent = 'You\u2019ve used all ' + FREE_AI_LIFETIME_LIMIT + ' free AI messages.';
+  if (limitMsg) limitMsg.textContent = 'AI chat needs a LightWeather subscription.';
   window._premiumPrice = null;
   // Load LCAI price
   var priceEl = document.getElementById('premium-price-display');
@@ -1612,7 +1612,7 @@ function toggleAiChat() {
   aiChatOpen = !aiChatOpen;
   panel.classList.toggle('open', aiChatOpen);
   if (aiChatOpen) {
-    if (aiMessagesLeft() <= 0) {
+    if (!isPremiumActive) {
       aiChatOpen = false;
       panel.classList.remove('open');
       showPremiumModal();
@@ -1715,7 +1715,7 @@ async function sendAiRequest(userText, isAuto) {
 
 function explainForecast() {
   if (!currentWeatherData) return;
-  if (aiMessagesLeft() <= 0) { showPremiumModal(); return; }
+  if (!isPremiumActive) { showPremiumModal(); return; }
   if (!aiWeatherContext) aiWeatherContext = buildWeatherContext();
   var btn = document.getElementById('ai-explain-btn');
   if (btn) btn.disabled = true;
@@ -1730,7 +1730,7 @@ async function sendAiMessage() {
   var text = input.value.trim();
   if (!text || !currentWeatherData) return;
   // Check limit
-  if (aiMessagesLeft() <= 0) { showPremiumModal(); return; }
+  if (!isPremiumActive) { showPremiumModal(); return; }
   input.value = '';
   if (!aiWeatherContext) aiWeatherContext = buildWeatherContext();
   await sendAiRequest(text, false);
