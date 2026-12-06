@@ -116,6 +116,12 @@ def init_db():
         expires_at INTEGER NOT NULL,
         tx_hash TEXT
     )''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS used_tx (
+        tx_hash TEXT PRIMARY KEY
+    )''')
+    conn.execute('''INSERT OR IGNORE INTO used_tx (tx_hash)
+        SELECT lower(tx_hash) FROM subscriptions
+        WHERE tx_hash IS NOT NULL AND trim(tx_hash) != '' ''')
     conn.commit()
     conn.close()
 
@@ -284,21 +290,31 @@ def api_lw_verify_subscription():
         if paid_at > now + 300 or now - paid_at > 30 * 24 * 60 * 60:
             return jsonify({'error': 'The subscription payment is older than 30 days.'}), 400
         conn = get_db()
+        tx_key = tx_hash.lower()
         old = conn.execute(
-            'SELECT wallet, expires_at FROM subscriptions WHERE tx_hash = ?', (tx_hash,)
+            'SELECT wallet, expires_at FROM subscriptions WHERE lower(tx_hash) = ?', (tx_key,)
+        ).fetchone()
+        used = conn.execute(
+            'SELECT 1 FROM used_tx WHERE tx_hash = ?', (tx_key,)
         ).fetchone()
         if old:
             if old['wallet'] == w and old['expires_at'] and old['expires_at'] > now:
                 expires_at = old['expires_at']
+                conn.execute('INSERT OR IGNORE INTO used_tx (tx_hash) VALUES (?)', (tx_key,))
+                conn.commit()
                 conn.close()
                 return jsonify({'success': True, 'expires_at': expires_at})
+            conn.close()
+            return jsonify({'error': 'That payment was already used.'}), 400
+        if used:
             conn.close()
             return jsonify({'error': 'That payment was already used.'}), 400
         expires_at = now + 30 * 24 * 60 * 60
         conn.execute(
             'INSERT OR REPLACE INTO subscriptions (wallet, expires_at, tx_hash) VALUES (?, ?, ?)',
-            (w, expires_at, tx_hash)
+            (w, expires_at, tx_key)
         )
+        conn.execute('INSERT OR IGNORE INTO used_tx (tx_hash) VALUES (?)', (tx_key,))
         conn.commit()
         conn.close()
         return jsonify({'success': True, 'expires_at': expires_at})
