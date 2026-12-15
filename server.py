@@ -95,7 +95,9 @@ WEATHERAPI_BASE = "https://api.weatherapi.com/v1"
 LCAI_RPC = "https://rpc.mainnet.lightchain.ai"
 
 # ── PREMIUM CONFIG ──────────────────────────────────────────────────────────
-OWNER_WALLET       = '0x6518fd07b3da01b17bd37d7c40f9a5e3c87a09ba'   # receives subscription fees
+OWNER_WALLET       = os.environ.get(
+    'OWNER_WALLET', '0x6518fd26a7ad2fe1ba80de5f279ee59f55c0a9ba'
+).lower()   # Fee collection account. Never the mistyped receive address.
 MONTHLY_PRICE_USD  = 0.50                                             # $0.50/month
 PREMIUM_WHITELIST  = {'0x729fea1d8ca343f26c4cc743a4e1898d65ce6a76'}  # dApp wallet always free
 
