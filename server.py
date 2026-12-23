@@ -8,6 +8,22 @@ from flask_cors import CORS
 import requests as _requests
 
 app = Flask(__name__)
+_PAGE_ROOT = os.path.dirname(os.path.abspath(__file__))
+_MAINTENANCE = os.environ.get("MAINTENANCE", "").strip().lower() in ("1", "true", "yes", "on")
+
+@app.before_request
+def _maintenance_mode():
+    """With MAINTENANCE=1, every request gets the page. Without it, nothing changes."""
+    if not _MAINTENANCE:
+        return None
+    page = os.path.join(_PAGE_ROOT, "maintenance.html")
+    try:
+        with open(page, encoding="utf-8") as handle:
+            body = handle.read()
+    except OSError:
+        body = "Down for maintenance"
+    return app.response_class(body, status=503, mimetype="text/html")
+
 _CORS_ORIGINS = [o.strip() for o in __import__('os').environ.get(
     'CORS_ORIGINS',
     'https://lightweather.win,http://localhost:5000,http://127.0.0.1:5000'
